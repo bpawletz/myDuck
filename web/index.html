@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Duck Studio — AI-assisted modular 3D modeling studio and Creality K3 4-color 3MF/STL plate exporter.">
+  <title>Duck Studio — AI 3D Modeler for Creality K3</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97706'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-family='sans-serif' font-weight='800' font-size='18'%3ED%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">D</div>
+      <div class="brand-text">
+        <h1>Duck Studio</h1>
+        <span class="brand-sub">Creality K3 · 4-Color Modular CAD</span>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <label class="inline-field">
+        <span>Preset</span>
+        <select id="preset-select" aria-label="Select starter model preset"></select>
+      </label>
+
+      <label class="inline-field compact" title="Friction-fit socket clearance in millimeters">
+        <span>TOL</span>
+        <input id="tol-input" type="number" step="0.05" min="0.00" max="0.80" value="0.20">
+        <span class="unit">mm</span>
+      </label>
+
+      <label class="inline-field compact" title="Standardized mount peg radius in millimeters">
+        <span>Peg R</span>
+        <input id="peg-input" type="number" step="0.5" min="2.0" max="10.0" value="5.0">
+        <span class="unit">mm</span>
+      </label>
+
+      <button id="rebuild-btn" type="button" class="btn secondary">Rebuild</button>
+      <button id="ai-settings-btn" type="button" class="btn secondary">AI Setup</button>
+      <button id="download-bundle-btn" type="button" class="btn primary">Export K3 Bundle (.zip)</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="viewport-pane" aria-label="3D Model Preview">
+      <div id="viewport-canvas-wrap" class="viewport-canvas-wrap"></div>
+
+      <div class="viewport-toolbar">
+        <div class="segmented" role="group" aria-label="Assembly view mode">
+          <button id="view-assembled-btn" type="button" class="seg-btn active" aria-pressed="true">Assembled</button>
+          <button id="view-exploded-btn" type="button" class="seg-btn" aria-pressed="false">Exploded</button>
+        </div>
+
+        <button id="toggle-bed-btn" type="button" class="chip-btn active" aria-pressed="true">K3 Bed (260 mm)</button>
+        <button id="toggle-wire-btn" type="button" class="chip-btn" aria-pressed="false">Wireframe</button>
+        <button id="reset-camera-btn" type="button" class="chip-btn">Reset View</button>
+      </div>
+
+      <div id="plate-focus-banner" class="plate-focus-banner" hidden>
+        <span id="plate-focus-label">Viewing single plate</span>
+        <button id="show-all-plates-btn" type="button" class="btn tiny secondary">Show All Plates</button>
+      </div>
+
+      <div class="viewport-status">
+        <span id="status-dot" class="status-dot ok" aria-hidden="true"></span>
+        <span id="status-text">Ready</span>
+        <span id="build-metrics" class="metrics-sep"></span>
+      </div>
+    </section>
+
+    <aside class="inspector-pane" aria-label="Modeling Inspector">
+      <nav class="tab-bar" role="tablist" aria-label="Inspector sections">
+        <button id="tab-ai" type="button" role="tab" class="tab-btn active" aria-selected="true" aria-controls="panel-ai">AI Modeler</button>
+        <button id="tab-plates" type="button" role="tab" class="tab-btn" aria-selected="false" aria-controls="panel-plates">Plates (<span id="plate-count-badge">0</span>)</button>
+        <button id="tab-code" type="button" role="tab" class="tab-btn" aria-selected="false" aria-controls="panel-code">Python SDK</button>
+      </nav>
+
+      <!-- TAB 1: AI MODELER -->
+      <section id="panel-ai" class="tab-panel active" role="tabpanel" aria-labelledby="tab-ai">
+        <div id="ai-banner" class="ai-banner">
+          <span id="ai-status-label">Checking AI provider…</span>
+          <button id="ai-banner-setup-btn" type="button" class="link-btn">Configure</button>
+        </div>
+
+        <div class="quick-swaps">
+          <div class="section-label">Instant Swappable Demos (No API Key Needed)</div>
+          <div id="quick-template-list" class="chip-row"></div>
+        </div>
+
+        <div id="chat-log" class="chat-log" aria-live="polite">
+          <div class="chat-msg system">Describe a new swappable duck accessory (hat, scarf, crown, glasses, prop) or a brand-new 3D-printable model. All parts are checked against Creality K3's 4-color plate limit and exported as watertight 3MF &amp; STL.</div>
+        </div>
+
+        <form id="ai-form" class="ai-form">
+          <div class="prompt-suggestions">
+            <button type="button" class="suggestion-chip" data-prompt="Swap the Santa hat for a 2-color pirate tricorn hat with a gold trim band on Plate 4, keeping the 10 mm swappable socket.">Pirate hat</button>
+            <button type="button" class="suggestion-chip" data-prompt="Add chunky black sunglasses with cyan lenses mounted on the duck's face as a separate clip-on Plate 6.">Sunglasses</button>
+            <button type="button" class="suggestion-chip" data-prompt="Create a standalone 2-color desk cable organizer clip (max 80 mm wide) with 4 cable slots and a flat bottom.">Cable clip</button>
+          </div>
+          <textarea id="ai-prompt-input" rows="3" placeholder="e.g., Replace the Santa hat with a viking helmet with curved white horns on Plate 4..." required></textarea>
+          <div class="ai-form-actions">
+            <span class="hint">Auto-verifies watertightness &amp; repairs errors</span>
+            <button id="ai-send-btn" type="submit" class="btn primary">Generate 3D</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- TAB 2: PLATES & K3 EXPORT -->
+      <section id="panel-plates" class="tab-panel" role="tabpanel" aria-labelledby="tab-plates" hidden>
+        <div class="plates-header">
+          <div>
+            <h2 id="model-title">Modular Santa Duck</h2>
+            <p id="model-desc" class="muted">Max 4 filament colors per plate · Flush Z = 0 on export</p>
+          </div>
+        </div>
+        <div id="plates-list" class="plates-list"></div>
+      </section>
+
+      <!-- TAB 3: PYTHON SDK CODE -->
+      <section id="panel-code" class="tab-panel" role="tabpanel" aria-labelledby="tab-code" hidden>
+        <div class="code-toolbar">
+          <span class="muted">Defines <code>build_model(tol, peg_radius) -&gt; Assembly</code></span>
+          <button id="run-code-btn" type="button" class="btn primary tiny">Run Script (Ctrl+Enter)</button>
+        </div>
+        <textarea id="code-editor" class="code-editor" spellcheck="false" aria-label="Python 3D model script"></textarea>
+        <details class="sdk-help">
+          <summary>Geometry SDK Quick Reference</summary>
+          <p><code>sphere</code>, <code>cylinder</code>, <code>cone</code>, <code>box</code>, <code>torus</code>, <code>torus_arc</code>, <code>loft_sections</code>, <code>extrude_polygon</code>, <code>sweep_bezier</code>, <code>sweep_bezier_ribbon</code>, <code>union_all</code>, <code>make_hat_mount(part, tol)</code>, <code>build_base_duck_only(tol, peg_radius)</code>. Operators: <code>+</code> union, <code>-</code> difference, <code>&amp;</code> intersect.</p>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Native Modal Dialog for AI Provider Settings -->
+  <dialog id="settings-dialog" closedby="any" aria-labelledby="settings-title">
+    <form method="dialog" id="settings-form" class="dialog-form">
+      <div class="dialog-header">
+        <h1 id="settings-title">AI Modeling Provider</h1>
+        <button type="submit" value="cancel" class="icon-close" aria-label="Close settings">&times;</button>
+      </div>
+      <p class="muted">Configure your AI provider for this browser session, or set keys permanently in <code>.env</code>.</p>
+
+      <label class="form-field">
+        <span>Provider</span>
+        <select id="settings-provider" autofocus>
+          <option value="gemini">Google Gemini (Recommended)</option>
+          <option value="openai">OpenAI (GPT-4o / compatible)</option>
+          <option value="anthropic">Anthropic Claude</option>
+          <option value="ollama">Local Ollama (localhost:11434)</option>
+        </select>
+      </label>
+
+      <label class="form-field">
+        <span>Model Name (optional override)</span>
+        <input id="settings-model" type="text" placeholder="e.g., gemini-2.5-flash">
+      </label>
+
+      <label class="form-field">
+        <span>Session API Key (stored in memory only)</span>
+        <input id="settings-apikey" type="password" autocomplete="off" placeholder="Leave blank to use server .env key">
+      </label>
+
+      <div class="dialog-actions">
+        <button type="submit" value="cancel" class="btn secondary">Cancel</button>
+        <button type="submit" value="save" class="btn primary">Save Settings</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

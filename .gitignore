@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+exports/
+.pytest_cache/
+*.stl
+*.3mf
+*.glb
