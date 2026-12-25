@@ -1,11 +1,23 @@
 # Duck Studio — AI 3D Modeler for Creality K3 (4-Color)
 
-An HTTP-based, Blender-free modular 3D modeling studio powered by `manifold3d`, `trimesh`, FastAPI, and Three.js. Built around your modular rubber-duck architecture (`reference/santa_duck.py`) with standardized `10 mm` swappable pegs (`TOL = 0.20 mm`), AI-assisted modeling, and Creality K3 4-color plate export.
+A Blender-free modular 3D modeling studio built around your rubber-duck architecture (`reference/santa_duck.py`) with standardized `10 mm` swappable pegs (`TOL = 0.20 mm`) and Creality K3 4-color `.3mf` / `.stl` plate export.
 
-## Features
+## Option 1: Free GitHub Pages Hosting (`docs/` — Zero Server, Zero API Key)
+
+The `docs/` folder is a **100% static browser app** powered by `manifold-3d` WebAssembly (WASM), Three.js, and JSZip:
+1. In your GitHub repo (`bpawletz/myDuck`), go to **Settings → Pages → Build and deployment**.
+2. Set **Source** to **Deploy from a branch**, select **`main`** and folder **`/docs`**, and click **Save**.
+3. Open `https://bpawletz.github.io/myDuck/`!
+
+**AI Copy-Paste Workflow (Google NotebookLM / Gemini / Docs):**
+- Type what you want in **Step 1** and click **Copy AI Prompt** (bundles the Duck Studio JS geometry SDK + your current script).
+- Paste into Google NotebookLM / Gemini, copy the generated code block, and paste it into **Step 2 → Apply & Build 3D**.
+- Download color-assigned `.3mf` plates, per-color `.stl` zips, or the full K3 print bundle directly from your browser.
+
+## Option 2: Local Python HTTP Server (`duckstudio/` — Optional Direct API Integration)
 - **No Blender Required:** Builds all 5 Santa Duck plates in **< 100 ms** with guaranteed watertight manifold booleans.
 - **Interactive 3D Studio UI:** Orbit, zoom, toggle **Assembled / Exploded**, inspect individual plates on a `260 × 260 mm` Creality K3 build plate, and toggle wireframe.
-- **AI Modeling Assistant:** Describe new swappable accessories (pirate hats, crowns, glasses, props) or standalone 3D-printable models. Defaults to **Google Gemini** (`GEMINI_API_KEY`) and also supports OpenAI, Anthropic, or local Ollama — with automatic error-repair if a generated script fails to build.
+- **Direct AI API:** Defaults to **Google Gemini** (`GEMINI_API_KEY`) and also supports OpenAI, Anthropic, or local Ollama — with automatic error-repair if a generated script fails to build.
 - **Creality K3 4-Color Plate Export:**
   - **Color-Assigned `.3mf`:** Valid OPC 3MF with `<basematerials>` filament slots and `<components>` grouping so Creality Print imports multi-color plates locked in alignment.
   - **Per-Color `.stl` Zips:** Aligned, flush-to-`Z = 0` binary STLs per plate (just like `santa_duck.py`).
